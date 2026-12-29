@@ -45,7 +45,9 @@ curve = build_reliability_curve(
 )
 ```
 
-The equal-width reliability bins report sample count, mean confidence,
+The equal-width reliability bins include their lower bound and exclude their
+upper bound, except for the final bin which includes confidence 1.0.
+The bins report sample count, mean confidence,
 observed accuracy, and their signed gap. Expected and maximum calibration
 errors are descriptive summaries. Empty bins remain explicit and are not
 filled with inferred values.

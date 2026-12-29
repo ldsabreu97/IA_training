@@ -5,6 +5,7 @@ prompts, completions, personal attributes, or free-form reviewer notes.
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 import math
 import re
 from typing import Any, Mapping, Sequence
@@ -23,10 +24,11 @@ def _identifier(value: object, label: str = "case_id") -> str:
 def _unit_value(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{label} debe ser numérico.")
-    result = float(value)
-    if not math.isfinite(result) or not 0.0 <= result <= 1.0:
+    # Reject out-of-range integers before converting: very large ints can
+    # raise OverflowError in float(), rather than the intended ValueError.
+    if not 0.0 <= value <= 1.0:
         raise ValueError(f"{label} debe ser finito y estar entre 0 y 1.")
-    return result
+    return float(value)
 
 
 def _records(value: object, label: str) -> Sequence[Mapping[str, object]]:
@@ -117,6 +119,9 @@ def build_reliability_curve(
     if isinstance(minimum_samples, bool) or not isinstance(minimum_samples, int) or minimum_samples < 2:
         raise ValueError("minimum_samples debe ser un entero >= 2.")
 
+    # Use the same boundaries as the reported intervals: multiplying a
+    # confidence just below a boundary can round up to the next integer.
+    boundaries = [index / bin_count for index in range(1, bin_count)]
     buckets: list[list[tuple[float, float]]] = [[] for _ in range(bin_count)]
     for row in rows:
         confidence = _unit_value(row.get("confidence"), "confidence")
@@ -127,13 +132,12 @@ def build_reliability_curve(
             observed = float(outcome)
         else:
             raise ValueError("outcome debe ser bool o entero 0/1.")
-        index = min(int(confidence * bin_count), bin_count - 1)
+        index = bisect_right(boundaries, confidence)
         buckets[index].append((confidence, observed))
 
     bins: list[dict[str, object]] = []
     weighted_error = 0.0
     maximum_error = 0.0
-    sparse_count = 0
     for index, bucket in enumerate(buckets):
         lower = index / bin_count
         upper = (index + 1) / bin_count

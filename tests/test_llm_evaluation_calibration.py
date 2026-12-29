@@ -224,3 +224,28 @@ def test_consolidated_report_preserves_signal_when_other_dataset_is_insufficient
     assert report["score_calibration"]["status"] == "insufficient_evidence"
     assert report["confidence_calibration"]["status"] == "overconfidence_signal"
     assert report["overall_status"] == "review_required"
+
+
+def test_score_calibration_rejects_out_of_range_integer_without_overflow():
+    with pytest.raises(ValueError, match="predicted_score"):
+        analyze_score_calibration(_score_rows([10**1000, 0.5], [0.5, 0.5]))
+
+
+def test_reliability_curve_rejects_out_of_range_integer_without_overflow():
+    with pytest.raises(ValueError, match="confidence"):
+        build_reliability_curve(_confidence_rows([10**1000, 0.5], [True, False]))
+
+
+@pytest.mark.parametrize("bin_count", range(2, 21))
+def test_reliability_curve_bin_boundaries_match_reported_intervals(bin_count):
+    import math
+
+    for k in range(1, bin_count):
+        boundary = k / bin_count
+        rows = _confidence_rows(
+            [math.nextafter(boundary, 0.0), boundary, math.nextafter(boundary, 1.0)],
+            [False, True, True],
+        )
+        report = build_reliability_curve(rows, bin_count=bin_count, minimum_samples=2)
+        assert report["bins"][k - 1]["sample_count"] == 1
+        assert report["bins"][k]["sample_count"] == 2
